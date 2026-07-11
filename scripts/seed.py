@@ -38,20 +38,19 @@ async def main() -> None:
         session = await create_session(db, SESSION_NAME)
 
         max_votes = max(votes for _, votes in QUESTIONS)
-        voters = [Participant(session_id=session.id, display_name=f"Guest {n + 1:02d}")
-                  for n in range(max_votes)]
+        voters = [
+            Participant(session_id=session.id, display_name=f"Guest {n + 1:02d}")
+            for n in range(max_votes)
+        ]
         db.add_all(voters)
         await db.flush()
 
         for index, (body, votes) in enumerate(QUESTIONS):
-            question = Question(
-                session_id=session.id, participant_id=voters[index].id, body=body
-            )
+            question = Question(session_id=session.id, participant_id=voters[index].id, body=body)
             db.add(question)
             await db.flush()
             db.add_all(
-                Vote(question_id=question.id, participant_id=voter.id)
-                for voter in voters[:votes]
+                Vote(question_id=question.id, participant_id=voter.id) for voter in voters[:votes]
             )
         await db.commit()
         print(f"Seeded: {SESSION_NAME} ({session.code}) with {len(QUESTIONS)} questions")
