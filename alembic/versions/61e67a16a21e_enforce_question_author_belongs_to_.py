@@ -23,22 +23,17 @@ def upgrade() -> None:
     """Upgrade schema."""
     # audit existing data: the composite FK below would fail opaquely on
     # historical questions whose author belongs to another session
-    offending = (
-        op.get_bind()
-        .execute(
-            sa.text(
-                "SELECT q.id FROM questions q "
-                "JOIN participants p ON p.id = q.participant_id "
-                "WHERE p.session_id <> q.session_id"
-            )
-        )
-        .scalars()
-        .all()
+    bind = op.get_bind()
+    cross_session = (
+        "FROM questions q JOIN participants p ON p.id = q.participant_id "
+        "WHERE p.session_id <> q.session_id"
     )
-    if offending:
-        sample = ", ".join(str(question_id) for question_id in offending[:10])
+    count = bind.execute(sa.text(f"SELECT count(*) {cross_session}")).scalar_one()
+    if count:
+        sample_ids = bind.execute(sa.text(f"SELECT q.id {cross_session} LIMIT 10")).scalars().all()
+        sample = ", ".join(str(question_id) for question_id in sample_ids)
         raise RuntimeError(
-            f"Cannot enforce fk_questions_participant_session: {len(offending)} question(s) "
+            f"Cannot enforce fk_questions_participant_session: {count} question(s) "
             f"reference a participant from another session (e.g. {sample}). "
             "Fix or remove these rows, then rerun the migration."
         )
