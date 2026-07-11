@@ -36,6 +36,14 @@ The frontend's `bun run e2e` spawns this backend on port 8001 against `classpuls
 (schema reset + migrations included) — don't run `pytest` and the e2e at the same time,
 they share that database.
 
+## CI/CD
+
+Every PR runs lint, tests, an OpenAPI contract-drift check (regenerate with
+`uv run python -m scripts.export_openapi > openapi.json` when the API changes) and an
+ADR gate (architectural changes require a `docs/adr/` entry or the `no-adr` label).
+Merging to `main` builds the image, runs migrations against Supabase and deploys to
+Cloud Run (`class-pulse-api`, southamerica-east1). See `docs/adr/0001`.
+
 ## Contract
 
 ```bash

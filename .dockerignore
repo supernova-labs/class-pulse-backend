@@ -1,0 +1,17 @@
+.venv/
+.git/
+.githooks/
+.github/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+tests/
+scripts/
+docs/
+docker/
+docker-compose.yml
+.env
+.env.example
+openapi.json
+README.md
+CLAUDE.md
