@@ -6,7 +6,7 @@ from app.deps import DbSession, require_admin
 from app.schemas import ErrorResponse, QuestionModerate, QuestionOut
 from app.services import questions as questions_service
 
-router = APIRouter(prefix="/questions", tags=["public"])
+router = APIRouter(prefix="/questions")
 
 NOT_FOUND_OR_ENDED = {404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}}
 ADMIN_RESPONSES = {401: {"model": ErrorResponse}, **NOT_FOUND_OR_ENDED}
@@ -16,6 +16,7 @@ ADMIN_RESPONSES = {401: {"model": ErrorResponse}, **NOT_FOUND_OR_ENDED}
     "/{question_id}/vote",
     status_code=204,
     operation_id="vote_question",
+    tags=["public"],
     responses=NOT_FOUND_OR_ENDED,
 )
 async def vote_question(question_id: uuid.UUID, participant_id: uuid.UUID, db: DbSession) -> None:
@@ -26,6 +27,7 @@ async def vote_question(question_id: uuid.UUID, participant_id: uuid.UUID, db: D
     "/{question_id}/vote",
     status_code=204,
     operation_id="unvote_question",
+    tags=["public"],
     responses=NOT_FOUND_OR_ENDED,
 )
 async def unvote_question(question_id: uuid.UUID, participant_id: uuid.UUID, db: DbSession) -> None:

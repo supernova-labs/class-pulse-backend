@@ -22,7 +22,9 @@ QUESTIONS = [
 
 async def main() -> None:
     async with async_session_factory() as db:
-        existing = await db.scalar(select(Session).where(Session.name == SESSION_NAME))
+        existing = await db.scalar(
+            select(Session).where(Session.name == SESSION_NAME, Session.status == "active")
+        )
         if existing is not None:
             print(f"Already seeded: {SESSION_NAME} ({existing.code})")
             return

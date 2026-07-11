@@ -1,7 +1,16 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -38,15 +47,18 @@ class Participant(Base):
     display_name: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
+    __table_args__ = (
+        # composite FK target for questions: guarantees author belongs to the session
+        UniqueConstraint("id", "session_id", name="uq_participants_id_session"),
+    )
+
 
 class Question(Base):
     __tablename__ = "questions"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sessions.id", ondelete="CASCADE"))
-    participant_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("participants.id", ondelete="CASCADE")
-    )
+    participant_id: Mapped[uuid.UUID]
     body: Mapped[str] = mapped_column(String(240))
     status: Mapped[str] = mapped_column(String(10), default="open", server_default="open")
     answered_at: Mapped[datetime | None]
@@ -56,6 +68,13 @@ class Question(Base):
     __table_args__ = (
         CheckConstraint("status IN ('open', 'answered')", name="ck_questions_status"),
         Index("ix_questions_session_created", "session_id", "created_at"),
+        # composite FK: the author must belong to this very session
+        ForeignKeyConstraint(
+            ["participant_id", "session_id"],
+            ["participants.id", "participants.session_id"],
+            ondelete="CASCADE",
+            name="fk_questions_participant_session",
+        ),
     )
 
 

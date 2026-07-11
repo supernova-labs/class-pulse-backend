@@ -22,8 +22,13 @@ def generate_session_code(name: str) -> str:
     return f"{prefix}-{secrets.randbelow(10000):04d}"
 
 
-async def get_session_or_404(db: AsyncSession, code: str) -> Session:
-    session = await db.scalar(select(Session).where(Session.code == code))
+async def get_session_or_404(db: AsyncSession, code: str, *, for_update: bool = False) -> Session:
+    # for_update serializes writers against end_session, making the
+    # active-status check race-free (ended sessions are truly read-only)
+    stmt = select(Session).where(Session.code == code)
+    if for_update:
+        stmt = stmt.with_for_update()
+    session = await db.scalar(stmt)
     if session is None:
         raise HTTPException(404, "Session not found")
     return session
@@ -50,7 +55,7 @@ async def create_session(db: AsyncSession, name: str) -> Session:
 
 
 async def end_session(db: AsyncSession, session_id: uuid.UUID) -> Session:
-    session = await db.get(Session, session_id)
+    session = await db.get(Session, session_id, with_for_update=True)
     if session is None:
         raise HTTPException(404, "Session not found")
     ensure_active(session)

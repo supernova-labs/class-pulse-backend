@@ -29,12 +29,12 @@ NOT_FOUND_OR_ENDED = {404: {"model": ErrorResponse}, 409: {"model": ErrorRespons
     responses=NOT_FOUND_OR_ENDED,
 )
 async def join_session(code: str, payload: ParticipantJoin, db: DbSession) -> ParticipantOut:
-    session = await get_session_or_404(db, code)
+    session = await get_session_or_404(db, code, for_update=True)
     ensure_active(session)
     participant = await questions_service.join_session(db, session, payload.display_name)
     return ParticipantOut(
         participant_id=participant.id,
-        display_name=participant.display_name or "Guest",
+        display_name=participant.display_name,
         session=SessionOut.model_validate(session),
     )
 
@@ -61,7 +61,7 @@ async def list_questions(
     responses=NOT_FOUND_OR_ENDED,
 )
 async def create_question(code: str, payload: QuestionCreate, db: DbSession) -> QuestionOut:
-    session = await get_session_or_404(db, code)
+    session = await get_session_or_404(db, code, for_update=True)
     return await questions_service.create_question(
         db, session, payload.participant_id, payload.body
     )

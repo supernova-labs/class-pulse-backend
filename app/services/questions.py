@@ -91,11 +91,13 @@ async def create_question(
 async def get_question_with_session(
     db: AsyncSession, question_id: uuid.UUID
 ) -> tuple[Question, Session]:
+    # locks the session row so writes serialize against end_session
     row = (
         await db.execute(
             select(Question, Session)
             .join(Session, Session.id == Question.session_id)
             .where(Question.id == question_id, Question.deleted_at.is_(None))
+            .with_for_update(of=Session)
         )
     ).first()
     if row is None:
