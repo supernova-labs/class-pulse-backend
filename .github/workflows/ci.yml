@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: classpulse
+          POSTGRES_PASSWORD: classpulse
+          POSTGRES_DB: classpulse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U classpulse"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v8
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check .
+      - name: Format check
+        run: uv run ruff format --check .
+      - name: Create test database
+        run: PGPASSWORD=classpulse psql -h localhost -U classpulse -d classpulse -c "CREATE DATABASE classpulse_test OWNER classpulse;"
+      - name: Tests
+        run: uv run pytest -q
+
+  contract-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v8
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Regenerate OpenAPI contract
+        run: uv run python -m scripts.export_openapi > openapi.json
+      - name: Fail on contract drift
+        run: |
+          if ! git diff --exit-code openapi.json; then
+            echo "::error::openapi.json is out of date. Run 'uv run python -m scripts.export_openapi > openapi.json' and commit."
+            exit 1
+          fi
+
+  adr-check:
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no-adr')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require ADR for architectural changes
+        run: |
+          changed=$(git diff --name-only "origin/$GITHUB_BASE_REF"...HEAD)
+          echo "Changed files:"
+          echo "$changed"
+          arch_pattern='^(app/models\.py|app/config\.py|app/main\.py|alembic/|pyproject\.toml|Dockerfile|docker-compose\.yml|\.github/workflows/)'
+          if echo "$changed" | grep -qE "$arch_pattern" && ! echo "$changed" | grep -q '^docs/adr/'; then
+            echo "::error::Architectural files changed without an ADR. Add an entry under docs/adr/ or apply the 'no-adr' label."
+            exit 1
+          fi
+          echo "ADR check passed."
