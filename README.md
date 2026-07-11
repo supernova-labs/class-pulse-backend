@@ -2,7 +2,8 @@
 
 Live Q&A API (Slido-style) for workshops. FastAPI + SQLAlchemy 2.0 async + Alembic,
 Postgres (Docker Compose locally, Supabase in production). Product source of truth
-lives in the workspace root: `../SCOPE.md`.
+lives in the workspace root: `../SCOPE.md`. Architecture overview and decision
+records: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/adr/`](docs/adr/).
 
 ## Requirements
 
