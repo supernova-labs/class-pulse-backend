@@ -15,6 +15,7 @@ lives in the workspace root: `../SCOPE.md`.
 cp .env.example .env
 docker compose up -d              # dev DB (classpulse) + test DB (classpulse_test)
 uv sync
+git config core.hooksPath .githooks   # pre-commit: ruff + pytest before every commit
 uv run alembic upgrade head
 uv run python -m scripts.seed     # demo session with the workshop questions
 uv run fastapi dev app/main.py    # http://localhost:8000 (docs at /docs)
@@ -26,6 +27,14 @@ uv run fastapi dev app/main.py    # http://localhost:8000 (docs at /docs)
 uv run pytest        # runs against classpulse_test (never pollutes dev data)
 uv run ruff format . && uv run ruff check .
 ```
+
+The pre-commit hook (`.githooks/pre-commit`) runs ruff check, ruff format --check and
+pytest before every commit; it requires the Docker Postgres to be up. Bypass in an
+emergency with `git commit --no-verify`.
+
+The frontend's `bun run e2e` spawns this backend on port 8001 against `classpulse_test`
+(schema reset + migrations included) — don't run `pytest` and the e2e at the same time,
+they share that database.
 
 ## Contract
 

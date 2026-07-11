@@ -16,3 +16,10 @@ uv run fastapi dev app/main.py
 uv run pytest
 uv run python -m scripts.seed
 ```
+
+## Time de Defesa
+
+- Pre-commit (`.githooks/pre-commit`, via `git config core.hooksPath .githooks`):
+  ruff check + format --check + pytest. Bypass: `git commit --no-verify`.
+- O e2e do frontend sobe este backend na porta 8001 contra `classpulse_test`
+  (reset de schema incluído). Não rodar `pytest` e `bun run e2e` ao mesmo tempo.

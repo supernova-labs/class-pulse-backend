@@ -30,7 +30,9 @@ def _run_migrations(url: str, revision: str) -> None:
 @pytest.fixture(scope="session")
 async def engine():
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL
-    # alembic env.py calls asyncio.run, so it must run outside the test event loop
+    # alembic env.py calls asyncio.run, so it must run outside the test event loop.
+    # Downgrade first: e2e runs (or a crashed one) may have left data behind.
+    await asyncio.to_thread(_run_migrations, TEST_DATABASE_URL, "base")
     await asyncio.to_thread(_run_migrations, TEST_DATABASE_URL, "head")
     engine = create_async_engine(TEST_DATABASE_URL)
     yield engine
