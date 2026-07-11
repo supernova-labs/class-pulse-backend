@@ -16,8 +16,9 @@ def create_app() -> FastAPI:
     app.include_router(questions.router)
     app.include_router(admin.router)
 
-    @app.get("/healthz", operation_id="healthz", tags=["public"])
-    async def healthz() -> dict[str, str]:
+    # /healthz is reserved/intercepted by Google Frontend on run.app — use /health
+    @app.get("/health", operation_id="health_check", tags=["public"])
+    async def health_check() -> dict[str, str]:
         return {"status": "ok"}
 
     return app
