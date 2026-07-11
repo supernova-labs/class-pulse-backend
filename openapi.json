@@ -736,13 +736,13 @@
         }
       }
     },
-    "/healthz": {
+    "/health": {
       "get": {
         "tags": [
           "public"
         ],
-        "summary": "Healthz",
-        "operationId": "healthz",
+        "summary": "Health Check",
+        "operationId": "health_check",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -753,7 +753,7 @@
                     "type": "string"
                   },
                   "type": "object",
-                  "title": "Response Healthz"
+                  "title": "Response Health Check"
                 }
               }
             }
