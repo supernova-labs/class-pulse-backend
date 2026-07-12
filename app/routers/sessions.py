@@ -1,7 +1,11 @@
+import asyncio
 import uuid
+from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 
+from app.db import async_session_factory
 from app.deps import DbSession
 from app.schemas import (
     ErrorResponse,
@@ -12,8 +16,13 @@ from app.schemas import (
     QuestionOut,
     SessionOut,
 )
+from app.services import events
 from app.services import questions as questions_service
 from app.services.sessions import ensure_active, get_session_or_404
+
+# how long the stream waits before emitting a keepalive comment (seconds);
+# keeps proxies/Cloud Run from closing an idle connection
+STREAM_KEEPALIVE_SECONDS = 15
 
 router = APIRouter(prefix="/sessions", tags=["public"])
 
@@ -64,4 +73,52 @@ async def create_question(code: str, payload: QuestionCreate, db: DbSession) -> 
     session = await get_session_or_404(db, code, for_update=True)
     return await questions_service.create_question(
         db, session, payload.participant_id, payload.body
+    )
+
+
+async def _questions_snapshot(code: str, participant_id: uuid.UUID | None) -> str:
+    # short-lived session per snapshot: never hold a DB connection open for the
+    # whole stream lifetime
+    async with async_session_factory() as db:
+        session = await get_session_or_404(db, code)
+        questions = await questions_service.list_questions(db, session, participant_id)
+        payload = QuestionListOut(session=SessionOut.model_validate(session), questions=questions)
+    return payload.model_dump_json()
+
+
+@router.get(
+    "/{code}/stream",
+    operation_id="stream_questions",
+    responses=NOT_FOUND,
+    include_in_schema=False,
+)
+async def stream_questions(code: str, participant_id: uuid.UUID | None = None) -> StreamingResponse:
+    # validate + resolve the canonical code up-front so a bad code 404s before streaming
+    async with async_session_factory() as db:
+        session = await get_session_or_404(db, code)
+        canonical = session.code
+
+    async def event_stream() -> AsyncGenerator[str]:
+        queue = events.subscribe(canonical)
+        try:
+            # push the current state immediately, then only when something changes
+            yield f"data: {await _questions_snapshot(canonical, participant_id)}\n\n"
+            while True:
+                try:
+                    await asyncio.wait_for(queue.get(), timeout=STREAM_KEEPALIVE_SECONDS)
+                except TimeoutError:
+                    yield ": keepalive\n\n"  # comment frame, ignored by EventSource
+                    continue
+                yield f"data: {await _questions_snapshot(canonical, participant_id)}\n\n"
+        finally:
+            events.unsubscribe(canonical, queue)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # disable proxy buffering so frames flush live
+        },
     )
