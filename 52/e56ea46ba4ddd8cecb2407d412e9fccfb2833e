@@ -1,0 +1,54 @@
+.github/workflows/deploy.yml
+  s_f85ae19655c799::t_d882ebdf5d507c 54-56
+app/services/events.py
+  s_f85ae19655c799::t_f0456e469f3c17 27-29
+  s_f85ae19655c799::t_91174556f034e9 1-2,4-26,30
+  s_f85ae19655c799::t_3502c972096f55 3
+docs/adr/0002-polling-over-websockets.md
+  s_f85ae19655c799::t_2adeb2a9e17aa7 4
+docs/ARCHITECTURE.md
+  s_f85ae19655c799::t_ddec693dd138c5 42-46
+  s_f85ae19655c799::t_e36ac69ad1f11d 4
+  s_f85ae19655c799::t_a32c485b8beacf 12,17-20
+  s_f85ae19655c799::t_22359f13d7435b 152
+  s_f85ae19655c799::t_ba2651836bdb78 146
+  s_f85ae19655c799::t_03d45ce46e9454 122-140
+  s_f85ae19655c799::t_ac388906ce2983 91-97
+  s_f85ae19655c799::t_ef254fc4fd5502 79
+tests/test_events.py
+  s_f85ae19655c799::t_606fd115cf6b4e 1-58
+tests/test_realtime.py
+  s_f85ae19655c799::t_0257e42c2c345c 1-194
+docs/adr/0008-websocket-invalidation.md
+  s_f85ae19655c799::t_634d08172595ff 1-55
+app/services/questions.py
+  s_f85ae19655c799::t_fad976f8267ba0 11,89,115-116,120-122,129,133-134,143,152
+app/services/sessions.py
+  s_f85ae19655c799::t_ff66ee4dc81cdb 12,66
+app/routers/sessions.py
+  s_68d6ee23e0e5ae::t_d98b371537a87f 1,3,5,17,71-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.14",
+  "base_commit_sha": "52e56ea46ba4ddd8cecb2407d412e9fccfb2833e",
+  "prompts": {},
+  "sessions": {
+    "s_68d6ee23e0e5ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ace2d802eb74978dc",
+        "model": "unknown"
+      },
+      "human_author": "Luis Novo <lfnovo@gmail.com>"
+    },
+    "s_f85ae19655c799": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fbb728f-0223-4aae-a089-c9783cd24dcb",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Luis Novo <lfnovo@gmail.com>"
+    }
+  }
+}
