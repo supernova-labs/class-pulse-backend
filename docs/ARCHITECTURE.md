@@ -91,8 +91,12 @@ and de-duplicating concurrent "Guest NN" numbering
 **Realtime** (`WS /sessions/{code}/events`): the socket is validated against a short
 DB session and then holds no connection. Every write path publishes to an in-process
 broker keyed by session code after its commit, and each subscriber receives
-`{"type": "changed"}` — no data. A `maxsize=1` queue that drops on `QueueFull`
-coalesces bursts losslessly, because the signal is idempotent
+`{"type": "changed"}` — no data. One signal is also sent on connect, so a reconnect
+reconciles itself. A `maxsize=1` queue that drops on `QueueFull` coalesces bursts
+losslessly, because the signal is idempotent. The broker only reaches sockets served
+by its own process, and `--max-instances=1` caps instances per revision: during a
+rolling deploy, sockets on the old revision stay open but stop hearing invalidations
+until they reconnect — so don't deploy during a live workshop
 ([ADR 0008](adr/0008-websocket-invalidation.md)).
 
 **Identity & auth**: participants are anonymous rows created at join

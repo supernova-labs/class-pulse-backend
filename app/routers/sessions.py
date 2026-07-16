@@ -87,8 +87,14 @@ async def session_events(websocket: WebSocket, code: str, db: DbSession) -> None
         # instead of pinning it for the lifetime of the socket
         await db.close()
 
-    await websocket.accept()
+    # subscribe before accepting: a commit landing between accept and subscribe would
+    # be lost for good. Registering first only touches memory, and the context manager
+    # still cleans up if the accept below fails.
     async with events.subscribe(code) as queue:
+        await websocket.accept()
+        # invalidate on connect: reconciles state after a reconnect, which the Cloud
+        # Run 60-minute cap makes a normal path (ADR 0008)
+        await websocket.send_json({"type": "changed"})
         forwarder = asyncio.create_task(_forward_signals(websocket, queue))
         try:
             await _wait_for_disconnect(websocket)

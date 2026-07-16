@@ -3,8 +3,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
 # In-process pub/sub keyed by session code, carrying invalidation only — never data
-# and never a database query. Correct only while Cloud Run runs a single instance
-# (ADR 0008).
+# and never a database query. Reaches only the sockets served by this process:
+# --max-instances=1 caps instances per revision, not globally, so during a rolling
+# deploy sockets left on the old revision stop hearing publishes (ADR 0008).
 _subscribers: dict[str, set[asyncio.Queue[None]]] = {}
 
 

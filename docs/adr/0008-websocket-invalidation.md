@@ -21,12 +21,19 @@ instance never sees events published on the other.
 
 Clients subscribe to `WS /sessions/{code}/events`. The socket carries invalidation
 only — `{"type": "changed"}`, no data. On each signal the client re-fetches the
-existing `GET /sessions/{code}/questions`.
+existing `GET /sessions/{code}/questions`. One signal is also sent right after the
+accept: it reconciles state on connect, which matters because reconnection is a
+normal path (see the 60-minute cap below), and it closes the window between the
+client's initial GET and the socket coming up.
 
 Fan-out is dissolved rather than brokered: Cloud Run runs with `--max-instances=1`,
-making an in-process broker correct. The data model already allows only one active
-session at a time (`uq_sessions_one_active`), so one instance is sufficient at
-workshop scale.
+so a single process serves every socket and an in-process broker is correct. The data
+model already allows only one active session at a time (`uq_sessions_one_active`), so
+one instance is sufficient at workshop scale.
+
+This guarantee is narrower than it looks: `--max-instances=1` caps instances **per
+revision**, not per service. It holds *within* a revision, not across the transition
+between two — see Consequences.
 
 ## Alternatives considered
 
@@ -48,6 +55,17 @@ workshop scale.
 - Load drops versus polling: clients fetch on change, not every 2.5s.
 - Latency is one round-trip after the event instead of up to 2.5s.
 - **No HA.** One instance is a single point of failure; a crash drops every socket.
+- **Rolling deploys break the broker's reach — a known, accepted hole.** Cloud Run
+  applies `--max-instances=1` per revision, so during a rollout the old and new
+  revisions coexist. Sockets stay pinned to the old revision while mutations land on
+  the new one, and the new revision's in-process broker cannot reach them. Those
+  sockets do not drop — they stay open and go deaf, so the client sees no error and
+  has nothing to react to; it just shows stale data until it reconnects or the
+  60-minute cap forces the issue. The initial invalidation on connect is what makes
+  reconnection self-healing. The practical rule: **do not deploy during a live
+  workshop.** Mitigating this properly means a real broker or a polling fallback —
+  both re-introduce exactly what this ADR removes, so the cost is not worth paying
+  for a deploy that only runs on push to `main`.
 - **Each open socket holds a request slot.** Cloud Run's default concurrency is 80
   and REST shares those slots, so concurrency is raised to 200 explicitly.
 - **Cloud Run caps requests at 60 minutes**, so a 2–3h workshop will drop sockets by

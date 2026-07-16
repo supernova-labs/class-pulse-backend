@@ -57,27 +57,23 @@ async def test_publish_reaches_the_socket(client, db_session):
     await make_session(db_session, code="TW-7001")
 
     async with WebSocketHarness("/sessions/TW-7001/events") as ws:
-        assert (await ws.receive())["type"] == "websocket.accept"
-        await _wait_for_subscriber("TW-7001")
+        await _expect_accept_then_initial_signal(ws)
         events.publish("TW-7001")
-        message = await ws.receive()
-        assert message["type"] == "websocket.send"
-        assert message["text"] == '{"type":"changed"}'
+        await _expect_changed(ws)
 
 
 async def test_ended_session_is_accepted(client, db_session):
     await make_session(db_session, code="TW-7002", status="ended")
 
     async with WebSocketHarness("/sessions/TW-7002/events") as ws:
-        assert (await ws.receive())["type"] == "websocket.accept"
+        await _expect_accept_then_initial_signal(ws)
 
 
-async def test_no_initial_message(client, db_session):
+async def test_initial_signal_then_silence_until_a_publish(client, db_session):
     await make_session(db_session, code="TW-7003")
 
     async with WebSocketHarness("/sessions/TW-7003/events") as ws:
-        assert (await ws.receive())["type"] == "websocket.accept"
-        await _wait_for_subscriber("TW-7003")
+        await _expect_accept_then_initial_signal(ws)
         with pytest.raises(TimeoutError):
             await ws.receive(timeout=0.1)
 
@@ -86,17 +82,30 @@ async def test_disconnect_removes_the_subscriber(client, db_session):
     await make_session(db_session, code="TW-7004")
 
     async with WebSocketHarness("/sessions/TW-7004/events") as ws:
-        assert (await ws.receive())["type"] == "websocket.accept"
-        await _wait_for_subscriber("TW-7004")
+        await _expect_accept_then_initial_signal(ws)
     assert "TW-7004" not in events._subscribers
 
 
-async def _wait_for_subscriber(code: str) -> None:
-    for _ in range(200):
-        if events._subscribers.get(code):
-            return
-        await asyncio.sleep(0.01)
-    raise AssertionError(f"no subscriber registered for {code}")
+async def test_subscription_is_registered_before_the_accept(client, db_session):
+    # a commit landing between accept and subscribe would be lost for good, so the
+    # subscriber must already exist by the time the client can observe the accept
+    await make_session(db_session, code="TW-7005")
+
+    async with WebSocketHarness("/sessions/TW-7005/events") as ws:
+        assert (await ws.receive())["type"] == "websocket.accept"
+        assert events._subscribers.get("TW-7005")
+        await _expect_changed(ws)
+
+
+async def _expect_accept_then_initial_signal(ws: WebSocketHarness) -> None:
+    assert (await ws.receive())["type"] == "websocket.accept"
+    await _expect_changed(ws)
+
+
+async def _expect_changed(ws: WebSocketHarness) -> None:
+    message = await ws.receive()
+    assert message["type"] == "websocket.send"
+    assert message["text"] == '{"type":"changed"}'
 
 
 # --- publish sites -----------------------------------------------------------------
