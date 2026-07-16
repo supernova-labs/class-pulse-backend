@@ -51,7 +51,9 @@ jobs:
           env_vars: |-
             DATABASE_URL=${{ secrets.DATABASE_URL }}
             ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
-          flags: --allow-unauthenticated --min-instances=0 --max-instances=2
+          # max-instances=1 makes the in-process event broker correct; each open
+          # socket holds a request slot, so concurrency is raised from the default 80
+          flags: --allow-unauthenticated --min-instances=0 --max-instances=1 --concurrency=200
 
       - name: Smoke test
         run: |

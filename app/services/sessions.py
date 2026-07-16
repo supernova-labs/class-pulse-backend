@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Question, Session, Vote
+from app.services import events
 
 CODE_ATTEMPTS = 5
 
@@ -62,6 +63,7 @@ async def end_session(db: AsyncSession, session_id: uuid.UUID) -> Session:
     session.status = "ended"
     session.ended_at = datetime.now(UTC)
     await db.commit()
+    events.publish(session.code)
     return session
 
 

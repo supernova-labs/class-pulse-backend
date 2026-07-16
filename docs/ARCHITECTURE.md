@@ -1,7 +1,7 @@
 # Class Pulse Backend — Architecture
 
 Live Q&A API for workshops: participants join a session by code, ask questions and
-vote; a projected big screen polls the ranked list; a single admin moderates. Product
+vote; a projected big screen shows the ranked list live; a single admin moderates. Product
 source of truth: `SCOPE.md` in the workspace root. This document describes how the
 backend is built; the ADRs under [`docs/adr/`](adr/) record why.
 
@@ -9,13 +9,15 @@ backend is built; the ADRs under [`docs/adr/`](adr/) record why.
 
 ```
 Participant / Big screen / Admin (React SPA, separate repo)
-        │  REST + polling (2.5s)
+        │  REST  +  WS invalidation
         ▼
 FastAPI on Cloud Run ──► Postgres (Supabase in prod, Docker Compose locally)
 ```
 
-- One frontend, one API, one database. No queues, no cache, no websockets — realtime
-  is client polling of a single endpoint ([ADR 0002](adr/0002-polling-over-websockets.md)).
+- One frontend, one API, one database. No queues, no cache, no message broker —
+  realtime is a WebSocket that carries an invalidation signal, and the client
+  re-fetches the same REST endpoint it would have polled
+  ([ADR 0008](adr/0008-websocket-invalidation.md)).
 - The OpenAPI schema (`openapi.json`, committed) is the contract between the repos:
   the frontend generates its TypeScript types from it, and CI fails on drift
   ([ADR 0001](adr/0001-ci-cd-and-deployment.md)).
@@ -37,9 +39,11 @@ app/
 ├── deps.py       DbSession alias + require_admin (HTTPBearer)
 ├── security.py   admin token = HMAC(password, context); constant-time compares
 ├── services/     business logic: sessions.py (codes, lifecycle), questions.py
-│                 (polling query, joins, votes, moderation)
-└── routers/      thin HTTP layer: sessions.py (public), questions.py (votes public +
-                  moderation admin), admin.py (login, session management)
+│                 (list query, joins, votes, moderation), events.py (in-process
+│                 pub/sub for WS invalidation; never touches the database)
+└── routers/      thin HTTP layer: sessions.py (public REST + WS /{code}/events),
+                  questions.py (votes public + moderation admin), admin.py (login,
+                  session management)
 scripts/          seed.py (idempotent demo data), export_openapi.py (contract dump)
 alembic/          async env; migrations are the only way schema changes ship
 tests/            pytest against real Postgres (savepoint rollback harness)
@@ -72,7 +76,7 @@ DB-enforced invariants:
 
 ## Key flows
 
-**Polling read** (`GET /sessions/{code}/questions`): one grouped query returns the
+**Question list read** (`GET /sessions/{code}/questions`): one grouped query returns the
 session envelope (so clients detect "ended" without an extra endpoint) plus every
 visible question with `votes = count(*)` and `voted_by_me = bool_or(...)` for the
 optional `participant_id` query param. Ordering: open before answered, votes desc,
@@ -83,6 +87,13 @@ optional `participant_id` query param. Ordering: open before answered, votes des
 serializes every write against `end_session`, making "ended = read-only" race-free
 and de-duplicating concurrent "Guest NN" numbering
 ([ADR 0006](adr/0006-ended-sessions-read-only.md)).
+
+**Realtime** (`WS /sessions/{code}/events`): the socket is validated against a short
+DB session and then holds no connection. Every write path publishes to an in-process
+broker keyed by session code after its commit, and each subscriber receives
+`{"type": "changed"}` — no data. A `maxsize=1` queue that drops on `QueueFull`
+coalesces bursts losslessly, because the signal is idempotent
+([ADR 0008](adr/0008-websocket-invalidation.md)).
 
 **Identity & auth**: participants are anonymous rows created at join
 (`Guest NN` materialized server-side when no name is given); their UUID travels
@@ -108,14 +119,34 @@ contract-drift and an ADR gate; merge to `main` builds the image, runs migration
 against Supabase and deploys to Cloud Run — see
 [ADR 0001](adr/0001-ci-cd-and-deployment.md).
 
+## Realtime
+
+### Push carries invalidation, not data
+
+When a feature needs server push, the push channel carries a signal that something
+changed — never the changed data itself. Clients react by re-fetching the REST
+endpoint that already owns that data.
+
+**Por quê:** the OpenAPI schema is the contract between the repos and the only thing
+CI can check for drift. Data that travels outside it is data no check covers. Keeping
+push to invalidation buys realtime latency while every byte of payload stays inside
+the contract — and it sidesteps per-client payload divergence (`voted_by_me`) and the
+N-queries-per-mutation amplification that comes with it.
+
+**Escopo:** any push channel — WebSocket, SSE, or a future broker. Not a rule about
+transport choice; a rule about what may travel on it once chosen.
+
+**Origem:** Issue #7, 2026-07-16.
+
 ## ADR index
 
 | # | Decision |
 |---|----------|
 | [0001](adr/0001-ci-cd-and-deployment.md) | CI/CD and deployment architecture (Cloud Run, committed contract, ADR gate) |
-| [0002](adr/0002-polling-over-websockets.md) | Polling over WebSockets for realtime |
+| [0002](adr/0002-polling-over-websockets.md) | Polling over WebSockets for realtime (superseded by 0008) |
 | [0003](adr/0003-single-active-session.md) | Single active session enforced by a partial unique index |
 | [0004](adr/0004-vote-model.md) | Votes as composite-PK rows with idempotent endpoints |
 | [0005](adr/0005-identity-and-admin-auth.md) | Anonymous participants and HMAC admin token |
 | [0006](adr/0006-ended-sessions-read-only.md) | Read-only ended sessions, row-lock serialization and soft delete |
 | [0007](adr/0007-test-strategy.md) | Tests against real Postgres with savepoint rollback |
+| [0008](adr/0008-websocket-invalidation.md) | WebSocket invalidation over polling (supersedes 0002) |

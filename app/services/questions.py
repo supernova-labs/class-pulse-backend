@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Participant, Question, Session, Vote
 from app.schemas import QuestionOut
+from app.services import events
 from app.services.sessions import ensure_active
 
 
@@ -85,6 +86,7 @@ async def create_question(
     question = Question(session_id=session.id, participant_id=participant.id, body=body)
     db.add(question)
     await db.commit()
+    events.publish(session.code)
     return _question_out(question, participant.display_name, votes=0, voted_by_me=False)
 
 
@@ -110,20 +112,26 @@ async def vote(db: AsyncSession, question_id: uuid.UUID, participant_id: uuid.UU
     ensure_active(session)
     await get_participant_in_session(db, participant_id, session.id)
     db.add(Vote(question_id=question.id, participant_id=participant_id))
+    # read the code before the rollback below expires the identity map
+    code = session.code
     try:
         await db.commit()
     except IntegrityError:
-        await db.rollback()  # already voted: idempotent no-op
+        await db.rollback()  # already voted: idempotent no-op, nothing to publish
+    else:
+        events.publish(code)
 
 
 async def unvote(db: AsyncSession, question_id: uuid.UUID, participant_id: uuid.UUID) -> None:
     question, session = await get_question_with_session(db, question_id)
     ensure_active(session)
     await get_participant_in_session(db, participant_id, session.id)
-    await db.execute(
+    result = await db.execute(
         delete(Vote).where(Vote.question_id == question.id, Vote.participant_id == participant_id)
     )
     await db.commit()
+    if result.rowcount:  # no vote to remove: idempotent no-op, nothing to publish
+        events.publish(session.code)
 
 
 async def moderate_question(db: AsyncSession, question_id: uuid.UUID, status: str) -> QuestionOut:
@@ -132,6 +140,7 @@ async def moderate_question(db: AsyncSession, question_id: uuid.UUID, status: st
     question.status = status
     question.answered_at = datetime.now(UTC) if status == "answered" else None
     await db.commit()
+    events.publish(session.code)
     return await _reload_question_out(db, question)
 
 
@@ -140,6 +149,7 @@ async def soft_delete_question(db: AsyncSession, question_id: uuid.UUID) -> None
     ensure_active(session)
     question.deleted_at = datetime.now(UTC)
     await db.commit()
+    events.publish(session.code)
 
 
 async def _reload_question_out(db: AsyncSession, question: Question) -> QuestionOut:

@@ -1,7 +1,7 @@
 # ADR 0002 — Polling over WebSockets for realtime
 
 Date: 2026-07-11
-Status: accepted
+Status: superseded by ADR 0008
 
 ## Context
 

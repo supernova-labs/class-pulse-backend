@@ -1,6 +1,8 @@
+import asyncio
 import uuid
+from contextlib import suppress
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
 from app.deps import DbSession
 from app.schemas import (
@@ -12,6 +14,7 @@ from app.schemas import (
     QuestionOut,
     SessionOut,
 )
+from app.services import events
 from app.services import questions as questions_service
 from app.services.sessions import ensure_active, get_session_or_404
 
@@ -65,3 +68,47 @@ async def create_question(code: str, payload: QuestionCreate, db: DbSession) -> 
     return await questions_service.create_question(
         db, session, payload.participant_id, payload.body
     )
+
+
+@router.websocket("/{code}/events")
+async def session_events(websocket: WebSocket, code: str, db: DbSession) -> None:
+    """Invalidation-only stream: signals that the question list changed, never the data.
+
+    Ended sessions are accepted on purpose — the client needs the signal to notice
+    the end. See ADR 0008.
+    """
+    try:
+        await get_session_or_404(db, code)
+    except HTTPException:
+        await websocket.close(code=4004)
+        return
+    finally:
+        # nothing here touches the database again: release the pooled connection
+        # instead of pinning it for the lifetime of the socket
+        await db.close()
+
+    await websocket.accept()
+    async with events.subscribe(code) as queue:
+        forwarder = asyncio.create_task(_forward_signals(websocket, queue))
+        try:
+            await _wait_for_disconnect(websocket)
+        finally:
+            forwarder.cancel()
+            with suppress(asyncio.CancelledError):
+                await forwarder
+
+
+async def _forward_signals(websocket: WebSocket, queue: asyncio.Queue[None]) -> None:
+    with suppress(WebSocketDisconnect):
+        while True:
+            await queue.get()
+            await websocket.send_json({"type": "changed"})
+
+
+async def _wait_for_disconnect(websocket: WebSocket) -> None:
+    # the client is not expected to send anything; reading anyway drops an idle
+    # subscriber as soon as it goes away instead of at the next publish
+    while True:
+        message = await websocket.receive()
+        if message["type"] == "websocket.disconnect":
+            return
