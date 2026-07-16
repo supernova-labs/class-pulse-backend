@@ -1,0 +1,28 @@
+app/routers/sessions.py
+  s_f85ae19655c799::t_9ee753fc5a9f6f 90-92,94-97
+docs/adr/0008-websocket-invalidation.md
+  s_f85ae19655c799::t_2c369dbb093882 24-27,30-36
+  s_f85ae19655c799::t_fbb8e79a626621 58-68
+docs/ARCHITECTURE.md
+  s_f85ae19655c799::t_f38439f01e06c5 94-99
+app/services/events.py
+  s_f85ae19655c799::t_8a139655833a9c 6-8
+tests/test_realtime.py
+  s_f85ae19655c799::t_b6a3a5d69444de 60,62,69,72,76,85,89-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.14",
+  "base_commit_sha": "8e5de2b579299799ed3469f7d4ce426827b74e63",
+  "prompts": {},
+  "sessions": {
+    "s_f85ae19655c799": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fbb728f-0223-4aae-a089-c9783cd24dcb",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "Luis Novo <lfnovo@gmail.com>"
+    }
+  }
+}
